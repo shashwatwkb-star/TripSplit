@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f7f5" />
+    <meta name="description" content="TripSplit helps you compare complete trip estimates and tradeoffs in one clear shortlist." />
+    <title>TripSplit — compare the whole trip</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="TripSplit home">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span></span>
+        <span>trip<span class="brand-accent">split</span></span>
+      </a>
+      <nav class="top-links" aria-label="Main navigation">
+        <a href="#how-it-works">How it works</a>
+        <a href="#results">Explore options</a>
+      </nav>
+      <span class="demo-pill"><span class="status-dot"></span>Prototype · sample data</span>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="sparkle">✦</span> YOUR TRIP, IN ONE VIEW</p>
+          <h1>Compare the <em>whole trip.</em></h1>
+          <p class="hero-subtitle">Flights and stays, brought together with the costs and tradeoffs made clear.</p>
+        </div>
+        <div class="hero-note"><span class="note-icon">↗</span><span>Choose the option that fits you.<br /><strong>Booking stays in your hands.</strong></span></div>
+      </section>
+
+      <section class="search-panel" aria-label="Trip details">
+        <form id="trip-form">
+          <label class="field"><span class="field-label">FROM</span><span class="field-main"><span class="field-icon">⌖</span><select id="origin" aria-label="Origin"><option value="Bengaluru">Bengaluru</option><option value="Mumbai">Mumbai</option><option value="Delhi">Delhi</option><option value="Hyderabad">Hyderabad</option><option value="Goa">Goa</option><option value="Jaipur">Jaipur</option><option value="Kochi">Kochi</option><option value="Pune">Pune</option></select></span><span class="field-hint" id="origin-code">Bengaluru, India</span></label>
+          <button type="button" class="swap-button" id="swap-route" aria-label="Swap origin and destination">⇄</button>
+          <label class="field"><span class="field-label">TO</span><span class="field-main"><span class="field-icon">⌖</span><select id="destination" aria-label="Destination"><option value="Goa">Goa</option><option value="Jaipur">Jaipur</option><option value="Kochi">Kochi</option><option value="Pune">Pune</option></select></span><span class="field-hint" id="destination-code">Goa, India</span></label>
+          <label class="field"><span class="field-label">DATES</span><span class="field-main dates-main"><span class="field-icon">▦</span><input id="depart" type="date" value="2027-01-18" aria-label="Departure date" /><span class="date-separator">–</span><input id="return" type="date" value="2027-01-22" aria-label="Return date" /></span><span class="field-hint" id="dates-hint">4 nights · flexible dates</span></label>
+          <label class="field travelers-field"><span class="field-label">TRAVELERS</span><span class="field-main"><span class="field-icon">♙</span><select id="travelers" aria-label="Travelers"><option value="1">1 traveler</option><option value="2" selected>2 travelers</option><option value="3">3 travelers</option><option value="4">4 travelers</option></select></span><span class="field-hint">1 room · 2 adults</span></label>
+          <button class="search-button" type="submit"><span>✦</span> Find my options</button>
+        </form>
+      </section>
+
+      <section class="results-section" id="results">
+        <div class="results-heading">
+          <div>
+            <p class="eyebrow">YOUR SHORTLIST</p>
+            <h2 id="results-title">Bengaluru <span class="heading-arrow">→</span> Goa</h2>
+            <p class="results-subtitle" id="results-subtitle">18–22 January · 2 travelers · 4 nights</p>
+          </div>
+          <div class="results-meta"><span class="sample-label"><span class="status-dot"></span> Demo estimates · not live prices</span><button class="share-button" id="share-button"><span>↗</span> Share shortlist</button></div>
+        </div>
+
+        <div class="control-row">
+          <div class="filters" aria-label="Trip filters">
+            <label class="filter-control">Max per person <span>₹</span><input id="budget" type="number" min="5000" step="1000" value="18000" aria-label="Maximum budget per person in rupees" /></label>
+            <label class="toggle-control"><input id="direct-only" type="checkbox" /><span class="toggle"></span> Direct flights</label>
+            <label class="toggle-control"><input id="baggage-only" type="checkbox" /><span class="toggle"></span> Checked bag included</label>
+          </div>
+          <label class="sort-control">Sort by <select id="sort"><option value="balanced">Best balance</option><option value="price">Lowest total</option><option value="duration">Shortest flight</option></select></label>
+        </div>
+
+        <div class="insight-banner" id="budget-banner"><span class="insight-icon">✦</span><span><strong>TripSplit insight</strong><span id="insight-text">Balanced picks keep the total under your ₹18,000 per-person budget, with baggage included.</span></span><button id="insight-info" aria-label="About TripSplit insights">i</button></div>
+
+        <div class="list-caption"><span><strong id="option-count">3 options</strong> · Flight + stay bundles</span><span>Estimated totals for the full party</span></div>
+        <div class="bundle-list" id="bundle-list" aria-live="polite"></div>
+        <div class="empty-state hidden" id="empty-state"><div class="empty-icon">⌕</div><h3>No bundles fit those filters</h3><p>Try raising your budget or removing a filter to see more options.</p><button id="reset-filters" class="outline-button">Reset filters</button></div>
+
+        <div class="compare-bar hidden" id="compare-bar"><div><strong id="compare-label">2 options selected</strong><span>Compare the details side by side</span></div><button id="compare-button" class="primary-button">Compare options <span>→</span></button><button id="clear-compare" class="clear-button">Clear</button></div>
+      </section>
+
+      <section class="how-section" id="how-it-works">
+        <div><p class="eyebrow">A CLEARER WAY TO CHOOSE</p><h2>One trip. Different ways to make it yours.</h2><p class="how-copy">A lower flight price can mean a longer journey. A nicer stay can shift your total. TripSplit puts those choices next to each other.</p></div>
+        <div class="how-steps"><div><span>01</span><strong>Tell us what matters</strong><small>Route, dates, travelers, budget</small></div><div><span>02</span><strong>See the full picture</strong><small>Flight + stay + trip total</small></div><div><span>03</span><strong>Pick your tradeoff</strong><small>Review the provider before booking</small></div></div>
+      </section>
+
+      <section class="trust-note"><span class="trust-symbol">ⓘ</span><p><strong>Prototype transparency</strong> These are illustrative demo listings, not live prices, availability, or provider inventory. Real integrations are not connected. Totals include the displayed flights and stay only; local transport, meals, and unlisted fees are excluded.</p></section>
+    </main>
+
+    <footer><a class="brand footer-brand" href="#top"><span class="brand-mark" aria-hidden="true"><span></span><span></span></span><span>trip<span class="brand-accent">split</span></span></a><span>Open-source travel planning prototype</span><a href="https://github.com/" target="_blank" rel="noreferrer">Built for clearer trip decisions ↗</a></footer>
+
+    <dialog id="detail-dialog" class="modal"><button class="modal-close" data-close aria-label="Close">×</button><div id="dialog-content"></div></dialog>
+    <dialog id="compare-dialog" class="modal compare-modal"><button class="modal-close" data-close aria-label="Close">×</button><div id="compare-content"></div></dialog>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
