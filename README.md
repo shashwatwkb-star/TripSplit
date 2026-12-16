@@ -4,13 +4,19 @@
 
 TripSplit is an open-source travel-planning prototype with two pages: a trip-comparison dashboard and an AI research agent. The agent takes a travel brief, researches current web sources through Gemini with Google Search grounding, and returns a cited shortlist. The dashboard separately demonstrates combined flight + stay estimates with visible tradeoffs.
 
-> **Prototype status:** Gemini web research works when a server-side API key is configured. Dashboard prices and provider listings remain illustrative demo data. There are no live airline or hotel inventory integrations, account connections, or checkout.
+> **Prototype status:** The AI research page connects to Gemini when a server-side API key is configured. Dashboard prices and provider listings remain illustrative demo data. There are no live airline or hotel inventory integrations, account connections, or checkout.
 
 ## Run locally
 
 No package install is required. Python 3.10+ is needed for the AI backend.
 
-1. Copy `.env.example` to `.env` and add your Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey).
+1. Copy `.env.example` to `.env` and add your Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey). In Windows PowerShell:
+
+   ```powershell
+   Copy-Item .env.example .env
+   notepad .env
+   ```
+
 2. Start the app from this directory:
 
    ```bash
@@ -63,9 +69,11 @@ GitHub Pages can publish the static frontend, but it cannot run the Python API o
 1. In the backend host's environment settings, set `GEMINI_API_KEY`, `TRIPSPLIT_HOST=0.0.0.0`, and `TRIPSPLIT_ALLOWED_ORIGINS=https://shashwatwkb-star.github.io`.
 2. In GitHub, add the non-secret repository Actions variable `TRIPSPLIT_API_BASE_URL` with the backend's HTTPS base URL and no trailing slash. Store the Gemini key only in the backend host's secret environment variables.
 3. Commit and push the prototype files to `main`.
-4. In the repository on GitHub, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**.
+4. In the repository on GitHub, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. Do this before the first deployment run; the workflow needs Pages enabled for this repository.
 5. Wait for **Publish TripSplit to GitHub Pages** to finish successfully in the **Actions** tab.
 6. Visit `https://shashwatwkb-star.github.io/TripSplit/`.
+
+If the workflow fails at **Configure GitHub Pages** with `Get Pages site failed` or a `Not Found` error, Pages has not been enabled for the repository yet. Set the source to **GitHub Actions** in Settings → Pages, return to the failed run in Actions, choose **Re-run jobs → Re-run all jobs**, and wait for the new run to complete.
 
 The deployment workflow publishes only the frontend files. It does not publish `server.py`, `.env`, the README, license, or presentation files. Without a separately hosted backend, the dashboard still works on GitHub Pages, while the agent shows that the backend is unavailable. See [GitHub's Pages workflow documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
 
