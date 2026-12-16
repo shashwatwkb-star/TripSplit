@@ -54,8 +54,9 @@
     state.toastTimer = setTimeout(() => toast.classList.remove('show'), 2800);
   }
 
+  // Fixed: Return plain { width, height, data: Uint8Array } required by MapLibre GL v4 addImage()
   function createPlaneImageData() {
-    const size = 40;
+    const size = 44;
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
@@ -63,26 +64,31 @@
     ctx.clearRect(0, 0, size, size);
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    // Top-pointing aircraft silhouette for MapLibre SDF rotation.
-    ctx.moveTo(20, 3);
-    ctx.lineTo(23.2, 13.5);
-    ctx.lineTo(36, 21.5);
-    ctx.lineTo(36, 25);
-    ctx.lineTo(23.2, 21.5);
-    ctx.lineTo(22.5, 31);
-    ctx.lineTo(27.5, 35);
-    ctx.lineTo(27.5, 37.5);
-    ctx.lineTo(20, 35);
-    ctx.lineTo(12.5, 37.5);
-    ctx.lineTo(12.5, 35);
-    ctx.lineTo(17.5, 31);
-    ctx.lineTo(16.8, 21.5);
-    ctx.lineTo(4, 25);
-    ctx.lineTo(4, 21.5);
-    ctx.lineTo(16.8, 13.5);
+    ctx.moveTo(22, 3);
+    ctx.lineTo(25.5, 14.8);
+    ctx.lineTo(39.5, 23.5);
+    ctx.lineTo(39.5, 27.5);
+    ctx.lineTo(25.5, 23.6);
+    ctx.lineTo(24.7, 34);
+    ctx.lineTo(30.2, 38.5);
+    ctx.lineTo(30.2, 41.2);
+    ctx.lineTo(22, 38.5);
+    ctx.lineTo(13.8, 41.2);
+    ctx.lineTo(13.8, 38.5);
+    ctx.lineTo(19.3, 34);
+    ctx.lineTo(18.5, 23.6);
+    ctx.lineTo(4.5, 27.5);
+    ctx.lineTo(4.5, 23.5);
+    ctx.lineTo(18.5, 14.8);
     ctx.closePath();
     ctx.fill();
-    return ctx.getImageData(0, 0, size, size);
+
+    const imgData = ctx.getImageData(0, 0, size, size);
+    return {
+      width: size,
+      height: size,
+      data: new Uint8Array(imgData.data.buffer),
+    };
   }
 
   function buildArcCoordinates(origin, dest, steps = 28) {
@@ -99,6 +105,136 @@
       coords.push([lon, lat]);
     }
     return coords;
+  }
+
+  // Project a point along a bearing (degrees) and distance (km)
+  function projectDestination(lat, lon, bearingDeg, distanceKm) {
+    const R = 6371;
+    const brng = (bearingDeg * Math.PI) / 180;
+    const lat1 = (lat * Math.PI) / 180;
+    const lon1 = (lon * Math.PI) / 180;
+    const dR = distanceKm / R;
+
+    const lat2 = Math.asin(
+      Math.sin(lat1) * Math.cos(dR) + Math.cos(lat1) * Math.sin(dR) * Math.cos(brng)
+    );
+    const lon2 =
+      lon1 +
+      Math.atan2(
+        Math.sin(brng) * Math.sin(dR) * Math.cos(lat1),
+        Math.cos(dR) - Math.sin(lat1) * Math.sin(lat2)
+      );
+
+    return {
+      lat: (lat2 * 180) / Math.PI,
+      lon: (lon2 * 180) / Math.PI,
+    };
+  }
+
+  // Find the best matching Indian destination airport aligned with the aircraft's heading
+  function inferDestinationAirport(flight) {
+    const track = Number(flight.track || 0);
+    let bestAirport = null;
+    let bestScore = Infinity;
+
+    for (const airport of INDIA.INDIA_AIRPORTS) {
+      const distKm = INDIA.haversineKm(flight.lat, flight.lon, airport.lat, airport.lon);
+      if (distKm < 35 || distKm > 2200) continue;
+
+      const y = Math.sin(((airport.lon - flight.lon) * Math.PI) / 180) * Math.cos((airport.lat * Math.PI) / 180);
+      const x =
+        Math.cos((flight.lat * Math.PI) / 180) * Math.sin((airport.lat * Math.PI) / 180) -
+        Math.sin((flight.lat * Math.PI) / 180) *
+          Math.cos((airport.lat * Math.PI) / 180) *
+          Math.cos(((airport.lon - flight.lon) * Math.PI) / 180);
+      const bearing = (((Math.atan2(y, x) * 180) / Math.PI) + 360) % 360;
+      const angleDiff = Math.abs(((bearing - track + 540) % 360) - 180);
+
+      if (angleDiff <= 28) {
+        const score = angleDiff * 12 + distKm * 0.15;
+        if (score < bestScore) {
+          bestScore = score;
+          bestAirport = airport;
+        }
+      }
+    }
+    return bestAirport;
+  }
+
+  // Build GeoJSON ONLY for the currently selected flight's path
+  function selectedFlightPathGeoJSON() {
+    if (!state.selectedIcao) {
+      return { type: 'FeatureCollection', features: [] };
+    }
+    const flight = state.flights.find((f) => f.icao24 === state.selectedIcao);
+    if (!flight) {
+      return { type: 'FeatureCollection', features: [] };
+    }
+
+    const features = [];
+
+    // 1. Check if this flight matches a user-added route with explicit origin & destination
+    const addedMatch = INDIA.getAddedFlights().find(
+      (a) =>
+        (a.icao24 && a.icao24 === flight.icao24) ||
+        (a.callsign && a.callsign === flight.callsign)
+    );
+
+    if (addedMatch) {
+      const orig = INDIA.findAirport(addedMatch.originCode);
+      const dest = INDIA.findAirport(addedMatch.destinationCode);
+      if (orig && dest) {
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'LineString', coordinates: buildArcCoordinates(orig, dest) },
+          properties: { kind: 'full-route' },
+        });
+        features.push(
+          { type: 'Feature', geometry: { type: 'Point', coordinates: [orig.lon, orig.lat] }, properties: { label: orig.code } },
+          { type: 'Feature', geometry: { type: 'Point', coordinates: [dest.lon, dest.lat] }, properties: { label: dest.code } }
+        );
+        return { type: 'FeatureCollection', features };
+      }
+    }
+
+    // 2. Otherwise build flown trail (back-projected along reciprocal heading) + forward path to aligned destination
+    const track = Number(flight.track || 0);
+    const reciprocal = (track + 180) % 360;
+    const originPoint = projectDestination(flight.lat, flight.lon, reciprocal, 260);
+    const destAirport = inferDestinationAirport(flight);
+    const destPoint = destAirport
+      ? { lat: destAirport.lat, lon: destAirport.lon }
+      : projectDestination(flight.lat, flight.lon, track, 320);
+
+    // Completed leg (solid)
+    features.push({
+      type: 'Feature',
+      geometry: {
+        type: 'LineString',
+        coordinates: buildArcCoordinates(originPoint, { lat: flight.lat, lon: flight.lon }, 18),
+      },
+      properties: { kind: 'flown' },
+    });
+
+    // Projected/remaining leg (dashed)
+    features.push({
+      type: 'Feature',
+      geometry: {
+        type: 'LineString',
+        coordinates: buildArcCoordinates({ lat: flight.lat, lon: flight.lon }, destPoint, 20),
+      },
+      properties: { kind: 'projected' },
+    });
+
+    if (destAirport) {
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [destAirport.lon, destAirport.lat] },
+        properties: { label: destAirport.code },
+      });
+    }
+
+    return { type: 'FeatureCollection', features };
   }
 
   function airportsGeoJSON() {
@@ -118,6 +254,10 @@
   }
 
   function addedRoutesGeoJSON() {
+    // Hide background added routes while a single flight is isolated so ONLY that flight's path shows
+    if (state.selectedIcao) {
+      return { type: 'FeatureCollection', features: [] };
+    }
     const flights = INDIA.getAddedFlights();
     const features = [];
     for (const flight of flights) {
@@ -178,32 +318,40 @@
   function aircraftGeoJSON(flights) {
     return {
       type: 'FeatureCollection',
-      features: flights.map((f) => ({
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: [f.lon, f.lat] },
-        properties: {
-          icao24: f.icao24,
-          callsign: f.callsign,
-          airlineName: f.airlineName,
-          altitudeFt: f.altitudeFt != null ? f.altitudeFt : -1,
-          track: f.track || 0,
-          onGround: f.onGround ? 1 : 0,
-          selected: f.icao24 === state.selectedIcao ? 1 : 0,
-        },
-      })),
+      features: flights
+        .filter((f) => Number.isFinite(f.lat) && Number.isFinite(f.lon))
+        .map((f) => ({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [f.lon, f.lat] },
+          properties: {
+            icao24: f.icao24,
+            callsign: f.callsign,
+            airlineName: f.airlineName,
+            altitudeFt: f.altitudeFt != null ? f.altitudeFt : -1,
+            track: Number(f.track) || 0,
+            onGround: f.onGround ? 1 : 0,
+            selected: f.icao24 === state.selectedIcao ? 1 : 0,
+          },
+        })),
     };
   }
 
   function syncMapSources() {
     if (!map || !state.mapReady) return;
     const filtered = filteredFlights();
+
     const acSource = map.getSource('live-aircraft');
     if (acSource) acSource.setData(aircraftGeoJSON(filtered));
+
     const routeSource = map.getSource('added-routes');
     if (routeSource) routeSource.setData(addedRoutesGeoJSON());
 
+    const selectedPathSource = map.getSource('selected-flight-path');
+    if (selectedPathSource) selectedPathSource.setData(selectedFlightPathGeoJSON());
+
     const showAirports = $('#toggle-airports').checked;
-    const showRoutes = $('#toggle-added-routes').checked;
+    const showRoutes = $('#toggle-added-routes').checked && !state.selectedIcao;
+
     for (const layerId of ['india-airports-circles', 'india-airports-labels']) {
       if (map.getLayer(layerId)) {
         map.setLayoutProperty(layerId, 'visibility', showAirports ? 'visible' : 'none');
@@ -218,8 +366,13 @@
 
   function setupMapLayers() {
     if (!map) return;
-    if (!map.hasImage('plane-icon')) {
-      map.addImage('plane-icon', createPlaneImageData(), { sdf: true });
+
+    try {
+      if (!map.hasImage('plane-icon')) {
+        map.addImage('plane-icon', createPlaneImageData(), { sdf: true });
+      }
+    } catch (err) {
+      console.error('Failed to register plane-icon:', err);
     }
 
     if (!map.getSource('added-routes')) {
@@ -233,6 +386,46 @@
           'line-width': 2.2,
           'line-dasharray': [2, 2],
           'line-opacity': 0.85,
+        },
+      });
+    }
+
+    // Isolated path for the single selected flight
+    if (!map.getSource('selected-flight-path')) {
+      map.addSource('selected-flight-path', { type: 'geojson', data: selectedFlightPathGeoJSON() });
+      map.addLayer({
+        id: 'selected-flight-path-solid',
+        type: 'line',
+        source: 'selected-flight-path',
+        filter: ['!=', ['get', 'kind'], 'projected'],
+        paint: {
+          'line-color': '#0ea5e9',
+          'line-width': 3.2,
+          'line-opacity': 0.95,
+        },
+      });
+      map.addLayer({
+        id: 'selected-flight-path-projected',
+        type: 'line',
+        source: 'selected-flight-path',
+        filter: ['==', ['get', 'kind'], 'projected'],
+        paint: {
+          'line-color': '#38bdf8',
+          'line-width': 2.6,
+          'line-dasharray': [2.5, 2.5],
+          'line-opacity': 0.9,
+        },
+      });
+      map.addLayer({
+        id: 'selected-flight-endpoints',
+        type: 'circle',
+        source: 'selected-flight-path',
+        filter: ['==', ['geometry-type'], 'Point'],
+        paint: {
+          'circle-radius': 6,
+          'circle-color': '#0ea5e9',
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#ffffff',
         },
       });
     }
@@ -264,8 +457,8 @@
           'text-allow-overlap': false,
         },
         paint: {
-          'text-color': $('#toggle-dark-map').checked ? '#cbe5dd' : '#1b3d37',
-          'text-halo-color': $('#toggle-dark-map').checked ? '#0c161b' : '#ffffff',
+          'text-color': $('#toggle-dark-map').checked && !state.usingRasterFallback ? '#cbe5dd' : '#1b3d37',
+          'text-halo-color': $('#toggle-dark-map').checked && !state.usingRasterFallback ? '#0c161b' : '#ffffff',
           'text-halo-width': 1.5,
         },
       });
@@ -273,6 +466,32 @@
 
     if (!map.getSource('live-aircraft')) {
       map.addSource('live-aircraft', { type: 'geojson', data: aircraftGeoJSON(filteredFlights()) });
+
+      // Fallback circle layer underneath in case WebGL SDF texture is blocked
+      map.addLayer({
+        id: 'live-aircraft-halo',
+        type: 'circle',
+        source: 'live-aircraft',
+        paint: {
+          'circle-radius': [
+            'case',
+            ['==', ['get', 'selected'], 1], 11,
+            4,
+          ],
+          'circle-color': [
+            'case',
+            ['==', ['get', 'selected'], 1], 'rgba(56, 189, 248, 0.28)',
+            'rgba(15, 23, 42, 0.15)',
+          ],
+          'circle-stroke-width': [
+            'case',
+            ['==', ['get', 'selected'], 1], 2,
+            0,
+          ],
+          'circle-stroke-color': '#38bdf8',
+        },
+      });
+
       map.addLayer({
         id: 'live-aircraft-icons',
         type: 'symbol',
@@ -281,8 +500,8 @@
           'icon-image': 'plane-icon',
           'icon-size': [
             'case',
-            ['==', ['get', 'selected'], 1], 0.85,
-            ['interpolate', ['linear'], ['zoom'], 4, 0.5, 8, 0.72],
+            ['==', ['get', 'selected'], 1], 0.9,
+            ['interpolate', ['linear'], ['zoom'], 4, 0.52, 8, 0.78],
           ],
           'icon-rotate': ['get', 'track'],
           'icon-rotation-alignment': 'map',
@@ -292,14 +511,20 @@
         paint: {
           'icon-color': [
             'case',
-            ['==', ['get', 'selected'], 1], '#38bdf8',
-            ['==', ['get', 'onGround'], 1], '#94a3b8',
-            ['<', ['get', 'altitudeFt'], 0], '#94a3b8',
-            ['<', ['get', 'altitudeFt'], 10000], '#34d399',
-            ['<=', ['get', 'altitudeFt'], 30000], '#fbbf24',
-            '#f87171',
+            ['==', ['get', 'selected'], 1], '#0ea5e9',
+            ['==', ['get', 'onGround'], 1], '#64748b',
+            ['<', ['get', 'altitudeFt'], 0], '#64748b',
+            ['<', ['get', 'altitudeFt'], 10000], '#10b981',
+            ['<=', ['get', 'altitudeFt'], 30000], '#f59e0b',
+            '#ef4444',
           ],
-          'icon-opacity': 0.95,
+          'icon-halo-color': '#0f172a',
+          'icon-halo-width': 0.8,
+          'icon-opacity': [
+            'case',
+            ['==', ['get', 'selected'], 1], 1,
+            state.selectedIcao ? 0.55 : 0.96,
+          ],
         },
       });
     }
@@ -339,6 +564,18 @@
       if (!feature) return;
       selectAircraft(feature.properties.icao24, false);
     });
+
+    // Clicking empty map clears the isolated flight path
+    map.on('click', (event) => {
+      const hit = map.queryRenderedFeatures(event.point, {
+        layers: ['live-aircraft-icons', 'india-airports-circles'].filter((id) => map.getLayer(id)),
+      });
+      if (!hit.length && state.selectedIcao) {
+        state.selectedIcao = null;
+        renderAllViews();
+      }
+    });
+
     map.on('mouseenter', 'live-aircraft-icons', () => {
       map.getCanvas().style.cursor = 'pointer';
     });
@@ -534,14 +771,12 @@
   }
 
   function selectAircraft(icao24, flyTo = true) {
-    state.selectedIcao = icao24;
-    const flight = state.flights.find((f) => f.icao24 === icao24);
+    state.selectedIcao = state.selectedIcao === icao24 ? null : icao24;
+    const flight = state.flights.find((f) => f.icao24 === state.selectedIcao);
     if (flight && flyTo && map) {
-      map.flyTo({ center: [flight.lon, flight.lat], zoom: Math.max(map.getZoom(), 6.5), essential: true });
+      map.flyTo({ center: [flight.lon, flight.lat], zoom: Math.max(map.getZoom(), 6.2), essential: true });
     }
-    renderInspector();
-    renderLiveList();
-    syncMapSources();
+    renderAllViews();
   }
 
   function renderAllViews() {
@@ -560,8 +795,11 @@
 
     if (liveFlight) {
       const nearestCode = liveFlight.nearestAirport ? liveFlight.nearestAirport.code : 'DEL';
+      const inferredDest = inferDestinationAirport(liveFlight);
       $('#af-origin').value = nearestCode;
-      $('#af-destination').value = nearestCode === 'BOM' ? 'DEL' : 'BOM';
+      $('#af-destination').value = inferredDest && inferredDest.code !== nearestCode
+        ? inferredDest.code
+        : (nearestCode === 'BOM' ? 'DEL' : 'BOM');
       const airlineOption = [...$('#af-airline').options].find((o) => o.value === liveFlight.airlineName);
       $('#af-airline').value = airlineOption ? airlineOption.value : 'Other Indian Carrier';
       $('#af-number').value = liveFlight.callsign;
