@@ -2,7 +2,7 @@
 
 **One trip request. Clear options. Costs and tradeoffs side by side.**
 
-TripSplit is an open-source travel-planning prototype with two pages: a trip-comparison dashboard and an AI research agent. The agent takes a travel brief, researches current web sources through Gemini with Google Search grounding, and returns a cited shortlist. The dashboard separately demonstrates combined flight + stay estimates with visible tradeoffs.
+TripSplit is an open-source travel-planning prototype with two pages: a trip-comparison dashboard and an AI research agent. The agent takes a travel brief, researches current web sources through Gemini with Google Search grounding, and returns a cited shortlist. The dashboard demonstrates combined flight + stay estimates with visible tradeoffs and adds a route-network reference based on the supplied India Airports, Airlines & Tier 1/2/3 Year-Round Flights workbook (v2).
 
 > **Prototype status:** The AI research page connects to Gemini when a server-side API key is configured. Dashboard prices and provider listings remain illustrative demo data. There are no live airline or hotel inventory integrations, account connections, or checkout.
 
@@ -35,9 +35,10 @@ Keep `.env` private. The API key stays on the server; never put it in browser Ja
 - Set a per-person budget and filter for nonstop flights or checked baggage.
 - Sort the sample bundles by total cost, flight duration, or a balanced default.
 - Compare bundles side by side and open cost breakdowns.
+- View workbook-listed year-round route operators and schedule patterns for supported city pairs, including the separate North Goa (GOX) and South Goa (GOI) airports.
 - Preview the provider handoff.
 
-Dashboard sample totals are calculated as **return flight price per traveler × traveler count + nightly stay price × nights**. They exclude meals, local transport, and fees not explicitly represented. Prices and property listings are illustrative, not live inventory.
+The route panel uses rows from `Year_Round_Flight_Routes` in the supplied workbook. It is directional reference data, not a live schedule, fare, or availability feed; a missing city pair in the workbook does not prove that no flights operate. Daily frequency values are omitted because their range separators are corrupted in the supplied file. Dashboard sample totals are calculated as **return flight estimate per traveler × traveler count + nightly stay estimate × nights**. Flight times, prices, and property listings are illustrative, not live inventory. Totals exclude meals, local transport, and fees not explicitly represented.
 
 ### AI trip agent
 
@@ -86,6 +87,7 @@ Validate whether a trip-level view helps self-bookers compare options, then add 
 - [x] Build dashboard trip input, demo bundles, filters, comparison, and cost breakdowns
 - [x] Add a separate Gemini research-agent page with Google Search grounding support
 - [x] Label sample data and explain excluded costs and agent limitations
+- [x] Add sourced year-round route operators and seasonality reference to the dashboard
 - [ ] Configure and deploy the backend with a Gemini API key
 - [ ] Conduct interviews and usability sessions; revise the problem hypothesis
 - [ ] Add permitted travel-provider integrations and source freshness tracking

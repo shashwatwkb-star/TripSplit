@@ -5,10 +5,43 @@ const routes = {
   Pune: { code: 'PNQ', area: 'Koregaon Park', flight: [5200, 7200, 9500], duration: ['3h 40m', '2h 10m', '1h 25m'], stops: ['1 stop', 'Non-stop', 'Non-stop'], stays: [2300, 3600, 5600], names: ['Garden Lane Stay', 'The Poona House', 'Riverside Studio Hotel'], rating: ['4.1', '4.5', '4.7'] },
 };
 const origins = { Bengaluru: 'BLR', Mumbai: 'BOM', Delhi: 'DEL', Hyderabad: 'HYD', Goa: 'GOI', Jaipur: 'JAI', Kochi: 'COK', Pune: 'PNQ' };
+const cityTiers = { Bengaluru: 'Tier 1', Mumbai: 'Tier 1', Delhi: 'Tier 1', Hyderabad: 'Tier 1', Goa: 'Tier 2', Jaipur: 'Tier 2', Kochi: 'Tier 2', Pune: 'Tier 1' };
+// Source: India_Airports_Airlines_Tier123_Flights_YearRound-v2.xlsx,
+// Year_Round_Flight_Routes. Row numbers refer to Excel rows (including header row).
+// Frequency cells contain a damaged range separator in the supplied workbook, so
+// we intentionally show the source's schedule pattern and operators, not those counts.
+const routeNetwork = {
+  'Delhi|Pune': [{ airport: 'PNQ', airlines: 'IndiGo, Air India, Air India Express, Akasa Air, SpiceJet', pattern: 'Year-round · high frequency', row: 7 }],
+  'Bengaluru|Pune': [{ airport: 'PNQ', airlines: 'IndiGo, Air India, Air India Express, Akasa Air, Star Air', pattern: 'Year-round · high frequency', row: 23 }],
+  'Hyderabad|Pune': [{ airport: 'PNQ', airlines: 'IndiGo, Air India, Air India Express, Akasa Air', pattern: 'Year-round', row: 27 }],
+  'Delhi|Jaipur': [{ airport: 'JAI', airlines: 'IndiGo, Air India, Air India Express, Alliance Air', pattern: 'Year-round · winter peak noted', row: 35 }],
+  'Bengaluru|Kochi': [{ airport: 'COK', airlines: 'IndiGo, Air India, Air India Express, Akasa Air', pattern: 'Year-round', row: 86 }],
+  'Bengaluru|Goa': [
+    { airport: 'GOX', area: 'North Goa (Mopa)', airlines: 'IndiGo, Air India, Air India Express, Akasa Air, Fly91', pattern: 'Year-round · winter peak noted', row: 87 },
+    { airport: 'GOI', area: 'South Goa (Dabolim)', airlines: 'IndiGo, Air India, Alliance Air', pattern: 'Year-round · winter peak noted', row: 88 },
+  ],
+  'Bengaluru|Jaipur': [{ airport: 'JAI', airlines: 'IndiGo, Air India, Air India Express', pattern: 'Year-round', row: 100 }],
+  'Delhi|Kochi': [{ airport: 'COK', airlines: 'IndiGo, Air India, Air India Express', pattern: 'Year-round', row: 50 }],
+  'Delhi|Goa': [
+    { airport: 'GOX', area: 'North Goa (Mopa)', airlines: 'IndiGo, Air India, Air India Express, Akasa Air', pattern: 'Year-round · winter peak noted', row: 51 },
+    { airport: 'GOI', area: 'South Goa (Dabolim)', airlines: 'IndiGo, Air India, SpiceJet', pattern: 'Year-round · winter peak noted', row: 52 },
+  ],
+  'Mumbai|Goa': [
+    { airport: 'GOX', area: 'North Goa (Mopa)', airlines: 'IndiGo, Air India, Air India Express, Akasa Air, Fly91', pattern: 'Year-round · winter peak noted', row: 63 },
+    { airport: 'GOI', area: 'South Goa (Dabolim)', airlines: 'IndiGo, Air India, SpiceJet', pattern: 'Year-round · winter peak noted', row: 64 },
+  ],
+  'Mumbai|Jaipur': [{ airport: 'JAI', airlines: 'IndiGo, Air India, Air India Express, SpiceJet', pattern: 'Year-round · winter peak noted', row: 65 }],
+  'Mumbai|Kochi': [{ airport: 'COK', airlines: 'IndiGo, Air India, Air India Express, Akasa Air', pattern: 'Year-round', row: 66 }],
+  'Hyderabad|Kochi': [{ airport: 'COK', airlines: 'IndiGo, Air India, Air India Express', pattern: 'Year-round', row: 110 }],
+  'Hyderabad|Goa': [{ airport: 'GOX', area: 'North Goa (Mopa)', airlines: 'IndiGo, Air India Express, Akasa Air, Fly91', pattern: 'Year-round · winter peak noted', row: 111 }],
+  'Hyderabad|Jaipur': [{ airport: 'JAI', airlines: 'IndiGo, Air India Express', pattern: 'Year-round', row: 112 }],
+  'Jaipur|Goa': [{ airport: 'GOX', area: 'North Goa (Mopa)', airlines: 'IndiGo, Air India Express', pattern: 'Year-round · winter peak noted', row: 205 }],
+  'Kochi|Goa': [{ airport: 'GOX', area: 'North Goa (Mopa)', airlines: 'IndiGo, Air India Express', pattern: 'Year-round', row: 218 }],
+};
 const templates = [
-  { id: 'value', name: 'Value finder', badge: 'LOWEST FLIGHT', carrier: 'Sample carrier A', cabin: 'Economy · return', bag: false, cancel: 'Stay non-refundable', checkin: '15:00', checkout: '11:00', features: ['Breakfast not included', 'Basic room'], symbol: '↘' },
-  { id: 'balanced', name: 'Balanced pick', badge: 'BEST BALANCE', carrier: 'Sample carrier B', cabin: 'Economy · return', bag: true, cancel: 'Free cancellation until 14 Jan', checkin: '14:00', checkout: '11:00', features: ['Breakfast included', 'Flexible stay'], symbol: '✦' },
-  { id: 'comfort', name: 'Extra comfort', badge: 'SHORTEST FLIGHT', carrier: 'Sample carrier C', cabin: 'Economy · return', bag: true, cancel: 'Free cancellation until 16 Jan', checkin: '14:00', checkout: '12:00', features: ['Breakfast included', 'Room upgrade'], symbol: '☼' },
+  { id: 'value', name: 'Value finder', badge: 'LOWEST SAMPLE TOTAL', carrier: 'Illustrative flight 1', cabin: 'Economy · return', bag: false, cancel: 'Stay non-refundable', checkin: '15:00', checkout: '11:00', features: ['Breakfast not included', 'Basic room'], symbol: '↘' },
+  { id: 'balanced', name: 'Balanced pick', badge: 'BALANCED SAMPLE', carrier: 'Illustrative flight 2', cabin: 'Economy · return', bag: true, cancel: 'Free cancellation until 14 Jan', checkin: '14:00', checkout: '11:00', features: ['Breakfast included', 'Flexible stay'], symbol: '✦' },
+  { id: 'comfort', name: 'Extra comfort', badge: 'SHORTEST SAMPLE TIME', carrier: 'Illustrative flight 3', cabin: 'Economy · return', bag: true, cancel: 'Free cancellation until 16 Jan', checkin: '14:00', checkout: '12:00', features: ['Breakfast included', 'Room upgrade'], symbol: '☼' },
 ];
 
 const $ = (selector) => document.querySelector(selector);
@@ -136,6 +169,20 @@ function updateSummary() {
   $('.travelers-field .field-hint').textContent = `1 room · ${trip.travelers} ${trip.travelers === 1 ? 'adult' : 'adults'}`;
   $('.search-button').disabled = !trip.datesValid;
 }
+function updateRouteReference() {
+  const trip = tripContext();
+  const entries = routeNetwork[`${trip.origin}|${trip.destination}`];
+  const content = $('#route-reference-content');
+  if (!entries) {
+    content.innerHTML = '<p class="route-reference-empty">No matching directed city-pair row was found in this workbook. This does not confirm that flights are unavailable; the dashboard cards remain illustrative.</p>';
+    return;
+  }
+  content.innerHTML = entries.map((entry) => `<article class="route-record">
+    <div class="route-record-top"><strong>${escapeHTML(entry.area || trip.destination)} · ${escapeHTML(entry.airport)}</strong><span>${escapeHTML(cityTiers[trip.origin])} → ${escapeHTML(cityTiers[trip.destination])} · ${escapeHTML(entry.pattern)}</span></div>
+    <div class="route-airlines"><span>Airlines listed</span><p>${escapeHTML(entry.airlines)}</p></div>
+    <small>Workbook row ${entry.row} · route network reference only</small>
+  </article>`).join('');
+}
 function updateInsight(list) {
   const trip = tripContext();
   const budget = Number(budgetInput.value) || 0;
@@ -150,6 +197,7 @@ function updateInsight(list) {
 }
 function render() {
   updateSummary();
+  updateRouteReference();
   const list = filteredBundles();
   $('#bundle-list').innerHTML = list.map(cardMarkup).join('');
   $('#bundle-list').classList.toggle('hidden', !list.length);

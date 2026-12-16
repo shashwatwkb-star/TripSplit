@@ -68,6 +68,12 @@
 
         <div class="insight-banner" id="budget-banner"><span class="insight-icon">✦</span><span><strong>TripSplit insight</strong><span id="insight-text">Balanced picks keep the total under your ₹18,000 per-person budget, with baggage included.</span></span><button id="insight-info" aria-label="About TripSplit insights">i</button></div>
 
+        <section class="route-reference" aria-labelledby="route-reference-title">
+          <div class="route-reference-heading"><div><p class="eyebrow">ROUTE NETWORK REFERENCE</p><h3 id="route-reference-title">Year-round route coverage</h3></div><span class="reference-badge">Workbook data · not live inventory</span></div>
+          <div id="route-reference-content" aria-live="polite"></div>
+          <p class="route-source">Source: India Airports, Airlines &amp; Tier 1/2/3 Year-Round Flights workbook (v2), supplied for this project (Airports_Master and Year_Round_Flight_Routes sheets). Schedules and operators are reference data; verify current service with airlines.</p>
+        </section>
+
         <div class="list-caption"><span><strong id="option-count">3 options</strong> · Flight + stay bundles</span><span>Estimated totals for the full party</span></div>
         <div class="bundle-list" id="bundle-list" aria-live="polite"></div>
         <div class="empty-state hidden" id="empty-state"><div class="empty-icon">⌕</div><h3>No bundles fit those filters</h3><p>Try raising your budget or removing a filter to see more options.</p><button id="reset-filters" class="outline-button">Reset filters</button></div>
@@ -80,7 +86,7 @@
         <div class="how-steps"><div><span>01</span><strong>Tell us what matters</strong><small>Route, dates, travelers, budget</small></div><div><span>02</span><strong>See the full picture</strong><small>Flight + stay + trip total</small></div><div><span>03</span><strong>Pick your tradeoff</strong><small>Review the provider before booking</small></div></div>
       </section>
 
-      <section class="trust-note"><span class="trust-symbol">ⓘ</span><p><strong>Prototype transparency</strong> These are illustrative demo listings, not live prices, availability, or provider inventory. Real integrations are not connected. Totals include the displayed flights and stay only; local transport, meals, and unlisted fees are excluded.</p></section>
+      <section class="trust-note"><span class="trust-symbol">ⓘ</span><p><strong>Prototype transparency</strong> The route-reference panel summarizes the supplied year-round route workbook. Flight times, prices, and property listings in the comparison cards are illustrative demo data, not live prices, availability, or provider inventory. Real booking integrations are not connected. Totals include the displayed flights and stay only; local transport, meals, and unlisted fees are excluded.</p></section>
     </main>
 
     <footer><a class="brand footer-brand" href="#top"><span class="brand-mark" aria-hidden="true"><span></span><span></span></span><span>trip<span class="brand-accent">split</span></span></a><span>Open-source travel planning prototype</span><a href="https://github.com/" target="_blank" rel="noreferrer">Built for clearer trip decisions ↗</a></footer>
