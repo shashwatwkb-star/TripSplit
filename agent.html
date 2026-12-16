@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f7f5" />
+    <meta name="description" content="Tell TripSplit your travel preferences and get a web-researched shortlist with sources." />
+    <title>TripSplit AI Trip Agent</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="agent.css" />
+    <script src="config.js"></script>
+    <script src="agent.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="index.html" aria-label="TripSplit dashboard">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span></span>
+        <span>trip<span class="brand-accent">split</span></span>
+      </a>
+      <nav class="top-links" aria-label="Main navigation">
+        <a href="index.html">Dashboard</a>
+        <a class="active-link" href="agent.html">AI trip agent</a>
+      </nav>
+      <span class="demo-pill agent-provider-pill"><span class="status-dot" id="provider-dot"></span><span id="provider-status">Checking Gemini…</span></span>
+    </header>
+
+    <main class="agent-main">
+      <section class="agent-hero">
+        <div>
+          <p class="eyebrow"><span class="sparkle">✦</span> YOUR RESEARCH COMPANION</p>
+          <h1>Tell us what makes<br />a trip <em>right for you.</em></h1>
+          <p class="hero-subtitle">Share your preferences. TripSplit researches the web and brings back a sourced shortlist you can judge for yourself.</p>
+        </div>
+        <div class="research-badge"><span class="research-glyph">⌕</span><div><strong>Gemini + Google Search</strong><small>Web-grounded research · source links</small></div></div>
+      </section>
+
+      <section class="agent-layout">
+        <div class="agent-workspace">
+          <div class="chat-topline"><div><span class="agent-avatar">✦</span><div><strong>TripSplit research agent</strong><small>Web research · source citations</small></div></div><button class="reset-chat" id="new-research">Start new research</button></div>
+
+          <div class="conversation" id="conversation" aria-live="polite">
+            <div class="welcome-card" id="welcome-card">
+              <div class="welcome-mark">✦</div>
+              <h2>Where do you want to go?</h2>
+              <p>Tell me the kind of trip you have in mind. I’ll research current web sources and explain what fits, what doesn’t, and what you should verify.</p>
+              <div class="suggestion-label">TRY A STARTER</div>
+              <div class="suggestion-chips">
+                <button type="button" data-prompt="Plan a relaxed 4-night beach break with good local food and easy transport. I prefer quieter areas over nightlife.">A quiet beach break</button>
+                <button type="button" data-prompt="Find a culture-focused long weekend with historic sites, walkable neighborhoods, and a moderate budget.">Culture on a budget</button>
+                <button type="button" data-prompt="Suggest a family-friendly trip with short travel days, flexible cancellation, and activities for children.">A family-friendly getaway</button>
+              </div>
+            </div>
+            <div class="thread" id="thread"></div>
+            <div class="research-loading hidden" id="research-loading"><span class="loading-orbit"><i></i><i></i><i></i></span><div><strong>Researching your trip…</strong><small>Gemini is searching the web and preparing a sourced shortlist. This can take a little while.</small></div></div>
+            <div class="error-card hidden" id="agent-error" role="alert"></div>
+          </div>
+
+          <form class="agent-form" id="agent-form">
+            <label class="sr-only" for="preferences">Describe your trip preferences</label>
+            <textarea id="preferences" rows="4" maxlength="5000" placeholder="What do you want from this trip? Mention the pace, interests, must-haves, or things you'd rather avoid…" required></textarea>
+            <div class="composer-footer"><span>Specific preferences help. Avoid entering passport, payment, or account details.</span><button class="primary-button" id="research-button" type="submit"><span>✦</span> Research my trip <span>→</span></button></div>
+          </form>
+          <p class="privacy-footnote">Your request is sent to Google Gemini API with Google Search grounding to produce this answer. TripSplit does not store it on the server. <a href="#about-research">How this works</a></p>
+        </div>
+
+        <aside class="agent-sidebar">
+          <section class="trip-brief">
+          <div class="brief-heading"><span class="brief-icon">⌖</span><div><strong>Trip brief</strong><small>Give your research a useful starting point</small></div></div>
+          <label class="brief-field"><span>STARTING CITY</span><select id="agent-origin"><option>Bengaluru</option><option>Mumbai</option><option>Delhi</option><option>Hyderabad</option><option>Chennai</option><option>Other / flexible</option></select></label>
+          <label class="brief-field"><span>DESTINATION</span><select id="agent-destination"><option>Goa</option><option>Jaipur</option><option>Kochi</option><option>Pune</option><option>Not sure yet</option></select></label>
+          <div class="brief-two"><label class="brief-field"><span>DEPART</span><input id="agent-depart" type="date" value="2027-01-18" /></label><label class="brief-field"><span>RETURN</span><input id="agent-return" type="date" value="2027-01-22" /></label></div>
+          <label class="brief-field"><span>TRAVELERS</span><select id="agent-travelers"><option value="1">1 traveler</option><option value="2" selected>2 travelers</option><option value="3">3 travelers</option><option value="4">4 travelers</option></select></label>
+          <label class="brief-field"><span>BUDGET PER TRAVELER <small>optional</small></span><div class="budget-input"><span>₹</span><input id="agent-budget" type="number" min="0" step="5000" placeholder="Not set" /></div></label>
+          <div class="brief-divider"></div>
+          <div class="brief-note"><span>ⓘ</span><p>Preferences guide recommendations. Search results may not include live inventory or exact bookable prices. Confirm details with providers.</p></div>
+          </section>
+          <section class="resources-card" id="research-resources" aria-live="polite" aria-labelledby="resources-title">
+            <div class="resources-heading"><span class="resources-icon">↗</span><div><h2 id="resources-title">Research resources</h2><small id="source-count">No sources yet</small></div></div>
+            <p class="resources-intro">Web pages cited in your research. Open a source to check the details directly.</p>
+            <div class="resources-empty" id="resources-empty">Your sources will appear here after the agent researches your request.</div>
+            <ol class="resource-list hidden" id="resource-list"></ol>
+            <p class="resources-updated hidden" id="resources-updated"></p>
+            <p class="sources-warning hidden" id="sources-warning">No source links were returned for the latest answer. Treat its factual details as unverified.</p>
+          </section>
+        </aside>
+      </section>
+
+      <section class="about-research" id="about-research"><div><p class="eyebrow">HOW THE AGENT WORKS</p><h2>Research first. Explain the tradeoffs.</h2></div><div class="research-steps"><div><span>01</span><strong>Understand your brief</strong><small>Trip details and preferences form the research query.</small></div><div><span>02</span><strong>Search current sources</strong><small>Gemini uses Google Search grounding and returns citations.</small></div><div><span>03</span><strong>Build a shortlist</strong><small>Recommendations link to sources; booking remains yours.</small></div></div></section>
+      <div class="agent-disclosure"><strong>Prototype limits</strong> TripSplit researches travel information on the web. It does not connect to airline or hotel inventory, guarantee prices, place bookings, or make payments. Gemini access requires a server-side API key.</div>
+    </main>
+
+    <footer><a class="brand footer-brand" href="index.html"><span class="brand-mark" aria-hidden="true"><span></span><span></span></span><span>trip<span class="brand-accent">split</span></span></a><span>Research with sources. Decide with confidence.</span><a href="index.html">Back to dashboard →</a></footer>
+  </body>
+</html>
