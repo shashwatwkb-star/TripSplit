@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f7f5" />
+    <meta name="description" content="Live India Flight Map powered by real-time ADS-B telemetry and integrated with TripSplit." />
+    <title>TripSplit — Live India Flight Map</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="live.css" />
+    <script src="config.js"></script>
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" defer></script>
+    <script src="india-flights-data.js" defer></script>
+    <script src="live.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="index.html" aria-label="TripSplit dashboard">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span></span>
+        <span>trip<span class="brand-accent">split</span></span>
+      </a>
+      <nav class="top-links" aria-label="Main navigation">
+        <a href="index.html">Dashboard</a>
+        <a class="active-link" href="live.html">Live India flights</a>
+        <a href="agent.html">AI trip agent</a>
+      </nav>
+      <span class="demo-pill live-status-pill" id="live-status-pill">
+        <span class="status-dot" id="live-status-dot"></span>
+        <span id="live-status-text">Connecting India ADS-B…</span>
+      </span>
+    </header>
+
+    <main class="live-main">
+      <section class="live-hero">
+        <div>
+          <p class="eyebrow"><span class="sparkle">✦</span> INDIA AIRSPACE RADAR</p>
+          <h1>Live flights <em>across India.</em></h1>
+          <p class="hero-subtitle">Real-time ADS-B aircraft positions localized to Indian airspace. Click any aircraft or add any Indian flight route directly into your TripSplit planner.</p>
+        </div>
+        <div class="live-hero-actions">
+          <button type="button" class="primary-button" id="open-add-flight">+ Add any Indian flight</button>
+          <a class="outline-link-btn" href="index.html">Open Dashboard →</a>
+        </div>
+      </section>
+
+      <section class="live-toolbar" aria-label="Live flight filters and map controls">
+        <div class="toolbar-inputs">
+          <label class="toolbar-field search-field">
+            <span>SEARCH</span>
+            <input id="flight-search" type="search" placeholder="Callsign, 6E, AI, DEL, BOM, ICAO24…" autocomplete="off" />
+          </label>
+          <label class="toolbar-field">
+            <span>AIRLINE</span>
+            <select id="airline-filter">
+              <option value="ALL">All airlines in India</option>
+            </select>
+          </label>
+          <label class="toolbar-field">
+            <span>ALTITUDE BAND</span>
+            <select id="altitude-filter">
+              <option value="all">All altitudes</option>
+              <option value="enroute">En route (airborne)</option>
+              <option value="below10k">Below 10,000 ft</option>
+              <option value="mid10k30k">10,000 – 30,000 ft</option>
+              <option value="above30k">Above 30,000 ft</option>
+              <option value="ground">On ground</option>
+            </select>
+          </label>
+          <label class="toolbar-field">
+            <span>FOCUS AIRPORT</span>
+            <select id="airport-filter">
+              <option value="ALL">All India (full airspace)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="toolbar-toggles">
+          <label class="toggle-control"><input id="toggle-airports" type="checkbox" checked /><span class="toggle"></span> Indian airports</label>
+          <label class="toggle-control"><input id="toggle-added-routes" type="checkbox" checked /><span class="toggle"></span> Added routes</label>
+          <label class="toggle-control"><input id="toggle-dark-map" type="checkbox" checked /><span class="toggle"></span> Dark radar</label>
+          <label class="refresh-select">
+            <span>Refresh</span>
+            <select id="poll-interval">
+              <option value="15000" selected>Every 15s</option>
+              <option value="30000">Every 30s</option>
+              <option value="0">Paused</option>
+            </select>
+          </label>
+          <button type="button" class="outline-button" id="refresh-now">Refresh now</button>
+        </div>
+      </section>
+
+      <div class="live-notice hidden" id="live-notice" role="status"></div>
+
+      <section class="live-layout">
+        <div class="map-stage">
+          <div id="india-map" class="india-map" aria-label="Interactive live flight map of India"></div>
+
+          <div class="map-overlay-top">
+            <span class="map-chip" id="map-freshness">Waiting for snapshot…</span>
+            <span class="map-chip" id="map-visible-count">0 aircraft shown</span>
+          </div>
+
+          <div class="map-legend" aria-label="Altitude color legend">
+            <span><i class="dot dot-low"></i> &lt;10k ft</span>
+            <span><i class="dot dot-mid"></i> 10k–30k ft</span>
+            <span><i class="dot dot-high"></i> &gt;30k ft</span>
+            <span><i class="dot dot-ground"></i> Ground</span>
+            <span><i class="line-sample"></i> Added route</span>
+          </div>
+
+          <article class="aircraft-inspector hidden" id="aircraft-inspector" aria-live="polite">
+            <button type="button" class="inspector-close" id="close-inspector" aria-label="Close aircraft details">×</button>
+            <div class="inspector-head">
+              <div>
+                <span class="inspector-badge" id="insp-airline-badge">LIVE ADS-B</span>
+                <h2 id="insp-callsign">—</h2>
+                <small id="insp-subtitle">—</small>
+              </div>
+            </div>
+            <div class="inspector-grid">
+              <div><span>ALTITUDE</span><strong id="insp-alt">—</strong></div>
+              <div><span>GROUND SPEED</span><strong id="insp-speed">—</strong></div>
+              <div><span>HEADING</span><strong id="insp-track">—</strong></div>
+              <div><span>VERTICAL RATE</span><strong id="insp-vrate">—</strong></div>
+              <div><span>NEAREST AIRPORT</span><strong id="insp-airport">—</strong></div>
+              <div><span>ICAO24 / SQUAWK</span><strong id="insp-icao">—</strong></div>
+            </div>
+            <div class="inspector-foot">
+              <small id="insp-coords">—</small>
+              <button type="button" class="primary-button" id="insp-add-btn">+ Add flight to TripSplit</button>
+            </div>
+          </article>
+        </div>
+
+        <aside class="live-sidebar">
+          <section class="metrics-card">
+            <div class="metrics-head">
+              <strong>India airspace metrics</strong>
+              <small id="metrics-source">ADS-B feed</small>
+            </div>
+            <div class="metrics-grid">
+              <div class="metric-box"><span>TRACKED IN INDIA</span><strong id="m-total">—</strong></div>
+              <div class="metric-box"><span>EN ROUTE</span><strong id="m-enroute">—</strong></div>
+              <div class="metric-box"><span>AVG ALTITUDE</span><strong id="m-avg-alt">—</strong></div>
+              <div class="metric-box"><span>ON GROUND</span><strong id="m-ground">—</strong></div>
+            </div>
+            <div class="bands-block">
+              <div class="bands-title">Altitude distribution</div>
+              <div class="band-row"><span>Below 10k ft</span><div class="band-bar"><i id="bar-low"></i></div><strong id="val-low">0</strong></div>
+              <div class="band-row"><span>10k – 30k ft</span><div class="band-bar"><i id="bar-mid"></i></div><strong id="val-mid">0</strong></div>
+              <div class="band-row"><span>Above 30k ft</span><div class="band-bar"><i id="bar-high"></i></div><strong id="val-high">0</strong></div>
+            </div>
+            <div class="top-airlines-block">
+              <div class="bands-title">Active airlines in Indian airspace</div>
+              <div class="airline-chips" id="top-airlines-chips"></div>
+            </div>
+          </section>
+
+          <section class="flight-list-card">
+            <div class="sidebar-tabs" role="tablist">
+              <button type="button" class="tab-btn active" data-tab="live" role="tab" aria-selected="true">Live radar <span id="tab-live-count">0</span></button>
+              <button type="button" class="tab-btn" data-tab="added" role="tab" aria-selected="false">Added flights <span id="tab-added-count">0</span></button>
+            </div>
+
+            <div class="tab-panel" id="panel-live">
+              <div class="flight-items" id="live-flight-items"></div>
+            </div>
+
+            <div class="tab-panel hidden" id="panel-added">
+              <div class="added-actions-row">
+                <button type="button" class="primary-button small-btn" id="sidebar-add-btn">+ Add Indian flight</button>
+                <button type="button" class="clear-button" id="clear-added-btn">Clear all</button>
+              </div>
+              <div class="flight-items" id="added-flight-items"></div>
+            </div>
+          </section>
+        </aside>
+      </section>
+
+      <section class="trust-note" style="margin-top: 22px;">
+        <span class="trust-symbol">ⓘ</span>
+        <p><strong>India ADS-B live feed &amp; TripSplit integration</strong> Aircraft positions are polled from public ADS-B networks (adsb.lol / OpenSky Network) filtered strictly to India’s bounding box (`6°N–37.5°N`, `68°E–97.5°E`) and rendered with MapLibre GL on OpenFreeMap/OpenStreetMap tiles. Added flights are saved locally in your browser and appear on the TripSplit dashboard for your selected Indian route.</p>
+      </section>
+    </main>
+
+    <footer>
+      <a class="brand footer-brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span></span>
+        <span>trip<span class="brand-accent">split</span></span>
+      </a>
+      <span>Localized to India · MapLibre GL + public ADS-B telemetry</span>
+      <a href="index.html">Back to dashboard →</a>
+    </footer>
+
+    <dialog id="add-flight-dialog" class="modal">
+      <button class="modal-close" data-close aria-label="Close">×</button>
+      <p class="eyebrow">ADD TO TRIPSPLIT</p>
+      <h3>Add an Indian flight</h3>
+      <p class="modal-lede">Add any live-tracked or scheduled Indian domestic flight so its route appears on the map and inside your TripSplit dashboard shortlist.</p>
+      <form id="add-flight-form" class="add-flight-form">
+        <div class="form-two">
+          <label class="brief-field"><span>ORIGIN AIRPORT (INDIA)</span><select id="af-origin" required></select></label>
+          <label class="brief-field"><span>DESTINATION AIRPORT (INDIA)</span><select id="af-destination" required></select></label>
+        </div>
+        <div class="form-two">
+          <label class="brief-field"><span>AIRLINE</span><select id="af-airline" required></select></label>
+          <label class="brief-field"><span>FLIGHT NUMBER / CALLSIGN</span><input id="af-number" type="text" placeholder="e.g. 6E 2145 or IGO2145" required /></label>
+        </div>
+        <div class="form-three">
+          <label class="brief-field"><span>DEPARTURE</span><input id="af-depart" type="time" value="09:15" required /></label>
+          <label class="brief-field"><span>ARRIVAL</span><input id="af-arrive" type="time" value="11:40" required /></label>
+          <label class="brief-field"><span>STOPS</span><select id="af-stops"><option value="Non-stop">Non-stop</option><option value="1 stop">1 stop</option><option value="2 stops">2 stops</option></select></label>
+        </div>
+        <div class="form-two">
+          <label class="brief-field"><span>EST. FARE / TRAVELER (₹, optional)</span><input id="af-fare" type="number" min="0" step="100" placeholder="Auto-estimate if blank" /></label>
+          <label class="brief-field checkbox-inline"><span>BAGGAGE</span><span class="bag-check"><input id="af-bag" type="checkbox" checked /> 15 kg check-in included</span></label>
+        </div>
+        <input id="af-source-type" type="hidden" value="custom" />
+        <input id="af-icao24" type="hidden" value="" />
+        <input id="af-alt" type="hidden" value="" />
+        <input id="af-speed" type="hidden" value="" />
+        <div class="dialog-actions">
+          <button type="button" class="outline-button" data-close>Cancel</button>
+          <button type="submit" class="primary-button">Save flight to TripSplit →</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

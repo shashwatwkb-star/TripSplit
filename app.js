@@ -4,8 +4,9 @@ const routes = {
   Kochi: { code: 'COK', area: 'Fort Kochi', flight: [7900, 9200, 11700], duration: ['6h 10m', '4h 05m', '1h 50m'], stops: ['1 stop', '1 stop', 'Non-stop'], stays: [2200, 3700, 5900], names: ['Harbor Light Rooms', 'Pepper Tree House', 'The Malabar Retreat'], rating: ['4.2', '4.6', '4.8'] },
   Pune: { code: 'PNQ', area: 'Koregaon Park', flight: [5200, 7200, 9500], duration: ['3h 40m', '2h 10m', '1h 25m'], stops: ['1 stop', 'Non-stop', 'Non-stop'], stays: [2300, 3600, 5600], names: ['Garden Lane Stay', 'The Poona House', 'Riverside Studio Hotel'], rating: ['4.1', '4.5', '4.7'] },
 };
-const origins = { Bengaluru: 'BLR', Mumbai: 'BOM', Delhi: 'DEL', Hyderabad: 'HYD', Goa: 'GOI', Jaipur: 'JAI', Kochi: 'COK', Pune: 'PNQ' };
-const cityTiers = { Bengaluru: 'Tier 1', Mumbai: 'Tier 1', Delhi: 'Tier 1', Hyderabad: 'Tier 1', Goa: 'Tier 2', Jaipur: 'Tier 2', Kochi: 'Tier 2', Pune: 'Tier 1' };
+const INDIA = window.TRIPSPLIT_INDIA;
+const origins = Object.fromEntries(INDIA.INDIA_AIRPORTS.map((a) => [a.city, a.code]));
+const cityTiers = Object.fromEntries(INDIA.INDIA_AIRPORTS.map((a) => [a.city, a.tier]));
 // Source: India_Airports_Airlines_Tier123_Flights_YearRound-v2.xlsx,
 // Year_Round_Flight_Routes. Row numbers refer to Excel rows (including header row).
 // Frequency cells contain a damaged range separator in the supplied workbook, so
@@ -78,10 +79,28 @@ function tripContext() {
 function money(value) {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value);
 }
+function routeDataForTrip(trip) {
+  const originAirport = INDIA.findAirport(trip.origin) || INDIA.findAirport('Bengaluru');
+  const destAirport = INDIA.findAirport(trip.destination) || INDIA.findAirport('Goa');
+  const preset = routes[trip.destination];
+  if (preset && trip.origin === 'Bengaluru') return preset;
+  const est = INDIA.estimateIndiaRouteBundles(originAirport, destAirport);
+  return {
+    code: destAirport.code,
+    area: destAirport.area,
+    flight: est.flight,
+    duration: est.duration,
+    stops: est.stops,
+    stays: destAirport.stay,
+    names: destAirport.hotels,
+    rating: destAirport.rating,
+  };
+}
 function bundlesForTrip() {
   const trip = tripContext();
-  const route = routes[trip.destination] || routes.Goa;
-  return templates.map((template, index) => {
+  const route = routeDataForTrip(trip);
+  const originCode = origins[trip.origin] || 'BLR';
+  const baseBundles = templates.map((template, index) => {
     const flightPerPerson = route.flight[index];
     const hotelPerNight = route.stays[index];
     const flights = flightPerPerson * trip.travelers;
@@ -100,10 +119,53 @@ function bundlesForTrip() {
       hotelName: route.names[index],
       hotelArea: route.area,
       rating: route.rating[index],
-      originCode: origins[trip.origin] || 'BLR',
+      originCode,
       destinationCode: route.code,
+      departTime: index === 0 ? '06:30' : index === 1 ? '08:20' : '11:10',
+      arriveTime: index === 0 ? '12:15' : index === 1 ? '11:55' : '12:25',
+      isAdded: false,
     };
   });
+
+  const addedFlights = INDIA.getFlightsForRoute(trip.origin, trip.destination);
+  const addedBundles = addedFlights.map((flt) => {
+    const flightPerPerson = flt.farePerPerson > 0 ? flt.farePerPerson : route.flight[1];
+    const hotelPerNight = route.stays[1];
+    const flights = flightPerPerson * trip.travelers;
+    const stay = hotelPerNight * trip.nights;
+    const total = flights + stay;
+    return {
+      id: flt.id,
+      name: `${flt.flightNumber} · ${flt.airline}`,
+      badge: flt.sourceType === 'live-adsb' ? 'LIVE INDIA ADS-B' : 'ADDED FLIGHT',
+      carrier: `${flt.airline} (${flt.flightNumber})`,
+      cabin: 'Economy · return',
+      bag: flt.bag,
+      cancel: 'Free cancellation until 14 Jan',
+      checkin: '14:00',
+      checkout: '11:00',
+      features: [flt.sourceType === 'live-adsb' ? 'Imported from Live Map' : 'Added manually'],
+      symbol: '✈',
+      flightPerPerson,
+      flightTotal: flights,
+      hotelPerNight,
+      stayTotal: stay,
+      total,
+      perPerson: Math.ceil(total / trip.travelers),
+      duration: flt.duration,
+      stops: flt.stops,
+      hotelName: route.names[1],
+      hotelArea: route.area,
+      rating: route.rating[1],
+      originCode: flt.originCode,
+      destinationCode: flt.destinationCode,
+      departTime: flt.departTime,
+      arriveTime: flt.arriveTime,
+      isAdded: true,
+    };
+  });
+
+  return [...addedBundles, ...baseBundles];
 }
 function escapeHTML(value) {
   return String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -115,7 +177,12 @@ function filteredBundles() {
   if ($('#baggage-only').checked) list = list.filter((bundle) => bundle.bag);
   if ($('#sort').value === 'price') list.sort((a, b) => a.total - b.total);
   if ($('#sort').value === 'duration') list.sort((a, b) => parseDuration(a.duration) - parseDuration(b.duration));
-  if ($('#sort').value === 'balanced') list.sort((a, b) => ['balanced', 'value', 'comfort'].indexOf(a.id) - ['balanced', 'value', 'comfort'].indexOf(b.id));
+  if ($('#sort').value === 'balanced') {
+    list.sort((a, b) => {
+      if (a.isAdded !== b.isAdded) return a.isAdded ? -1 : 1;
+      return ['balanced', 'value', 'comfort'].indexOf(a.id) - ['balanced', 'value', 'comfort'].indexOf(b.id);
+    });
+  }
   return list;
 }
 function parseDuration(value) {
@@ -129,17 +196,17 @@ function cardMarkup(bundle) {
   const isOver = bundle.perPerson > budget;
   const isSelected = selectedCompare.has(bundle.id);
   const recommend = bundle.id === 'balanced';
-  const flightIcon = bundle.id === 'comfort' ? '✈' : bundle.id === 'value' ? '↗' : '✦';
-  return `<article class="bundle-card ${recommend ? 'recommended' : ''}" data-id="${bundle.id}">
+  const flightIcon = bundle.isAdded ? '✈' : (bundle.id === 'comfort' ? '✈' : bundle.id === 'value' ? '↗' : '✦');
+  return `<article class="bundle-card ${recommend ? 'recommended' : ''} ${bundle.isAdded ? 'custom-added' : ''}" data-id="${escapeHTML(bundle.id)}">
     <div class="bundle-col">
-      <div class="bundle-top"><span class="bundle-symbol">${flightIcon}</span><span class="bundle-name">${bundle.name}</span><span class="tag">${bundle.badge}</span></div>
-      <div class="flight-line"><div class="time-block"><strong>08:20</strong><small>${bundle.originCode}</small></div><div class="flight-duration"><span class="route-line"><span>◆</span></span>${bundle.duration}<small>${bundle.stops}</small></div><div class="time-block"><strong>14:05</strong><small>${bundle.destinationCode}</small></div></div>
-      <div class="carrier"><span class="carrier-mark">${bundle.carrier.slice(-1)}</span>${bundle.carrier} · ${bundle.cabin}</div>
+      <div class="bundle-top"><span class="bundle-symbol">${flightIcon}</span><span class="bundle-name">${escapeHTML(bundle.name)}</span><span class="tag">${escapeHTML(bundle.badge)}</span></div>
+      <div class="flight-line"><div class="time-block"><strong>${escapeHTML(bundle.departTime)}</strong><small>${escapeHTML(bundle.originCode)}</small></div><div class="flight-duration"><span class="route-line"><span>◆</span></span>${escapeHTML(bundle.duration)}<small>${escapeHTML(bundle.stops)}</small></div><div class="time-block"><strong>${escapeHTML(bundle.arriveTime)}</strong><small>${escapeHTML(bundle.destinationCode)}</small></div></div>
+      <div class="carrier"><span class="carrier-mark">${escapeHTML(bundle.carrier.slice(0, 2).toUpperCase())}</span>${escapeHTML(bundle.carrier)} · ${escapeHTML(bundle.cabin)}</div>
     </div>
     <div class="bundle-col">
       <div class="bundle-top"><span class="bundle-symbol">⌂</span><span class="bundle-name">Stay · ${trip.nights} nights</span></div>
-      <div class="hotel-name">${bundle.hotelName} <span class="hotel-rating">★ ${bundle.rating}</span></div>
-      <div class="hotel-location">${bundle.hotelArea} · sample property</div>
+      <div class="hotel-name">${escapeHTML(bundle.hotelName)} <span class="hotel-rating">★ ${escapeHTML(bundle.rating)}</span></div>
+      <div class="hotel-location">${escapeHTML(bundle.hotelArea)} · sample property</div>
       <div class="stay-meta"><span class="mini-chip ${bundle.bag ? 'good' : ''}">${bundle.bag ? '15 kg checked bag' : 'Cabin bag only'}</span><span class="mini-chip ${bundle.id !== 'value' ? 'good' : ''}">${bundle.id === 'value' ? 'Non-refundable' : 'Flexible stay'}</span></div>
     </div>
     <div class="bundle-col">
@@ -150,9 +217,10 @@ function cardMarkup(bundle) {
       <div class="budget-caption">${isOver ? '<strong>Over budget</strong>' : `<strong>${money(budget - bundle.perPerson)} under budget</strong>`} per person</div>
     </div>
     <div class="bundle-col bundle-actions">
-      <button class="primary-button handoff-button" data-bundle="${bundle.id}">Review provider handoff <span>→</span></button>
-      <button class="details-button detail-button" data-bundle="${bundle.id}">See cost breakdown</button>
-      <label class="select-compare"><input type="checkbox" data-compare="${bundle.id}" ${isSelected ? 'checked' : ''} /> Compare option</label>
+      <button class="primary-button handoff-button" data-bundle="${escapeHTML(bundle.id)}">Review provider handoff <span>→</span></button>
+      <button class="details-button detail-button" data-bundle="${escapeHTML(bundle.id)}">See cost breakdown</button>
+      <label class="select-compare"><input type="checkbox" data-compare="${escapeHTML(bundle.id)}" ${isSelected ? 'checked' : ''} /> Compare option</label>
+      ${bundle.isAdded ? `<button type="button" class="remove-added-btn" data-remove-added="${escapeHTML(bundle.id)}">Remove added flight</button>` : ''}
     </div>
   </article>`;
 }
@@ -171,6 +239,14 @@ function updateSummary() {
 }
 function updateRouteReference() {
   const trip = tripContext();
+  const addedCount = INDIA.getFlightsForRoute(trip.origin, trip.destination).length;
+  const totalAdded = INDIA.getAddedFlights().length;
+  const bridgeSummary = $('#added-route-summary');
+  if (bridgeSummary) {
+    bridgeSummary.textContent = addedCount
+      ? `${addedCount} added flight${addedCount === 1 ? '' : 's'} shown below for ${trip.origin} → ${trip.destination} (${totalAdded} total saved across India).`
+      : `View real-time ADS-B aircraft across India or add any Indian flight number to compare on ${trip.origin} → ${trip.destination}.`;
+  }
   const entries = routeNetwork[`${trip.origin}|${trip.destination}`];
   const content = $('#route-reference-content');
   if (!entries) {
@@ -187,13 +263,14 @@ function updateInsight(list) {
   const trip = tripContext();
   const budget = Number(budgetInput.value) || 0;
   const best = bundlesForTrip().find((bundle) => bundle.id === 'balanced');
+  const allBundles = bundlesForTrip();
   if (!list.length) {
     $('#insight-text').textContent = 'No current demo bundle fits all selected filters. Adjust your budget or preferences to broaden the shortlist.';
     return;
   }
-  const under = bundlesForTrip().filter((bundle) => bundle.perPerson <= budget).length;
+  const under = allBundles.filter((bundle) => bundle.perPerson <= budget).length;
   const balancedBag = best.bag ? 'with a checked bag included' : '';
-  $('#insight-text').textContent = `${under} of 3 demo bundles fit your ${money(budget)} per-person budget. ${best.name} totals ${money(best.total)} for ${trip.travelers}; ${balancedBag || 'baggage terms vary by option'}.`;
+  $('#insight-text').textContent = `${under} of ${allBundles.length} options fit your ${money(budget)} per-person budget. ${best.name} totals ${money(best.total)} for ${trip.travelers}; ${balancedBag || 'baggage terms vary by option'}.`;
 }
 function render() {
   updateSummary();
@@ -272,7 +349,67 @@ form.addEventListener('submit', (event) => {
     return;
   }
   selectedCompare.clear();
-  render();
+  function populateIndianAirports() {
+  const optionsMarkup = INDIA.INDIA_AIRPORTS.map((a) => (
+    `<option value="${escapeHTML(a.city)}">${escapeHTML(a.city)} (${escapeHTML(a.code)})</option>`
+  )).join('');
+  originSelect.innerHTML = optionsMarkup;
+  destinationSelect.innerHTML = optionsMarkup;
+
+  const modalAirportMarkup = INDIA.INDIA_AIRPORTS.map((a) => (
+    `<option value="${escapeHTML(a.code)}">${escapeHTML(a.city)} (${escapeHTML(a.code)})</option>`
+  )).join('');
+  $('#da-origin').innerHTML = modalAirportMarkup;
+  $('#da-destination').innerHTML = modalAirportMarkup;
+  $('#da-airline').innerHTML = INDIA.INDIA_AIRLINES.map((a) => (
+    `<option value="${escapeHTML(a.name)}">${escapeHTML(a.name)} (${escapeHTML(a.iata)})</option>`
+  )).join('') + '<option value="Other Indian Carrier">Other / Charter</option>';
+
+  const params = new URLSearchParams(window.location.search);
+  const fromParam = INDIA.findAirport(params.get('from'));
+  const toParam = INDIA.findAirport(params.get('to'));
+  originSelect.value = fromParam ? fromParam.city : 'Bengaluru';
+  destinationSelect.value = toParam ? toParam.city : 'Goa';
+}
+
+$('#open-dash-add-flight').addEventListener('click', () => {
+  const trip = tripContext();
+  const orig = INDIA.findAirport(trip.origin);
+  const dest = INDIA.findAirport(trip.destination);
+  if (orig) $('#da-origin').value = orig.code;
+  if (dest) $('#da-destination').value = dest.code;
+  $('#da-number').value = '';
+  $('#da-fare').value = '';
+  $('#dash-add-dialog').showModal();
+});
+
+$('#dash-add-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  try {
+    const saved = INDIA.addFlight({
+      originCode: $('#da-origin').value,
+      destinationCode: $('#da-destination').value,
+      airline: $('#da-airline').value,
+      flightNumber: $('#da-number').value,
+      departTime: $('#da-depart').value,
+      arriveTime: $('#da-arrive').value,
+      stops: $('#da-stops').value,
+      farePerPerson: $('#da-fare').value,
+      bag: $('#da-bag').checked,
+      sourceType: 'custom',
+    });
+    originSelect.value = saved.originCity;
+    destinationSelect.value = saved.destinationCity;
+    $('#dash-add-dialog').close();
+    render();
+    showToast(`Added ${saved.flightNumber} (${saved.originCode} → ${saved.destinationCode}) to your shortlist.`);
+  } catch (err) {
+    showToast(err.message || 'Check flight details.');
+  }
+});
+
+populateIndianAirports();
+render();
   $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 for (const control of [originSelect, destinationSelect, departInput, returnInput, travelersInput, budgetInput, $('#direct-only'), $('#baggage-only'), $('#sort')]) {
@@ -284,13 +421,80 @@ $('#swap-route').addEventListener('click', () => {
   const to = destinationSelect.value;
   if ([...destinationSelect.options].some((option) => option.value === from)) destinationSelect.value = from;
   if ([...originSelect.options].some((option) => option.value === to)) originSelect.value = to;
-  render();
+  function populateIndianAirports() {
+  const optionsMarkup = INDIA.INDIA_AIRPORTS.map((a) => (
+    `<option value="${escapeHTML(a.city)}">${escapeHTML(a.city)} (${escapeHTML(a.code)})</option>`
+  )).join('');
+  originSelect.innerHTML = optionsMarkup;
+  destinationSelect.innerHTML = optionsMarkup;
+
+  const modalAirportMarkup = INDIA.INDIA_AIRPORTS.map((a) => (
+    `<option value="${escapeHTML(a.code)}">${escapeHTML(a.city)} (${escapeHTML(a.code)})</option>`
+  )).join('');
+  $('#da-origin').innerHTML = modalAirportMarkup;
+  $('#da-destination').innerHTML = modalAirportMarkup;
+  $('#da-airline').innerHTML = INDIA.INDIA_AIRLINES.map((a) => (
+    `<option value="${escapeHTML(a.name)}">${escapeHTML(a.name)} (${escapeHTML(a.iata)})</option>`
+  )).join('') + '<option value="Other Indian Carrier">Other / Charter</option>';
+
+  const params = new URLSearchParams(window.location.search);
+  const fromParam = INDIA.findAirport(params.get('from'));
+  const toParam = INDIA.findAirport(params.get('to'));
+  originSelect.value = fromParam ? fromParam.city : 'Bengaluru';
+  destinationSelect.value = toParam ? toParam.city : 'Goa';
+}
+
+$('#open-dash-add-flight').addEventListener('click', () => {
+  const trip = tripContext();
+  const orig = INDIA.findAirport(trip.origin);
+  const dest = INDIA.findAirport(trip.destination);
+  if (orig) $('#da-origin').value = orig.code;
+  if (dest) $('#da-destination').value = dest.code;
+  $('#da-number').value = '';
+  $('#da-fare').value = '';
+  $('#dash-add-dialog').showModal();
+});
+
+$('#dash-add-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  try {
+    const saved = INDIA.addFlight({
+      originCode: $('#da-origin').value,
+      destinationCode: $('#da-destination').value,
+      airline: $('#da-airline').value,
+      flightNumber: $('#da-number').value,
+      departTime: $('#da-depart').value,
+      arriveTime: $('#da-arrive').value,
+      stops: $('#da-stops').value,
+      farePerPerson: $('#da-fare').value,
+      bag: $('#da-bag').checked,
+      sourceType: 'custom',
+    });
+    originSelect.value = saved.originCity;
+    destinationSelect.value = saved.destinationCity;
+    $('#dash-add-dialog').close();
+    render();
+    showToast(`Added ${saved.flightNumber} (${saved.originCode} → ${saved.destinationCode}) to your shortlist.`);
+  } catch (err) {
+    showToast(err.message || 'Check flight details.');
+  }
+});
+
+populateIndianAirports();
+render();
 });
 $('#bundle-list').addEventListener('click', (event) => {
   const handoff = event.target.closest('.handoff-button');
   const details = event.target.closest('.detail-button');
+  const removeAdded = event.target.closest('[data-remove-added]');
   if (handoff) openDetail(handoff.dataset.bundle, true);
   if (details) openDetail(details.dataset.bundle, false);
+  if (removeAdded) {
+    INDIA.removeFlight(removeAdded.dataset.removeAdded);
+    selectedCompare.delete(removeAdded.dataset.removeAdded);
+    render();
+    showToast('Removed added flight.');
+  }
 });
 $('#bundle-list').addEventListener('change', (event) => {
   const checkbox = event.target.closest('[data-compare]');
@@ -299,9 +503,129 @@ $('#bundle-list').addEventListener('change', (event) => {
   updateCompareBar();
 });
 $('#compare-button').addEventListener('click', openCompare);
-$('#clear-compare').addEventListener('click', () => { selectedCompare.clear(); render(); });
+$('#clear-compare').addEventListener('click', () => { selectedCompare.clear(); function populateIndianAirports() {
+  const optionsMarkup = INDIA.INDIA_AIRPORTS.map((a) => (
+    `<option value="${escapeHTML(a.city)}">${escapeHTML(a.city)} (${escapeHTML(a.code)})</option>`
+  )).join('');
+  originSelect.innerHTML = optionsMarkup;
+  destinationSelect.innerHTML = optionsMarkup;
+
+  const modalAirportMarkup = INDIA.INDIA_AIRPORTS.map((a) => (
+    `<option value="${escapeHTML(a.code)}">${escapeHTML(a.city)} (${escapeHTML(a.code)})</option>`
+  )).join('');
+  $('#da-origin').innerHTML = modalAirportMarkup;
+  $('#da-destination').innerHTML = modalAirportMarkup;
+  $('#da-airline').innerHTML = INDIA.INDIA_AIRLINES.map((a) => (
+    `<option value="${escapeHTML(a.name)}">${escapeHTML(a.name)} (${escapeHTML(a.iata)})</option>`
+  )).join('') + '<option value="Other Indian Carrier">Other / Charter</option>';
+
+  const params = new URLSearchParams(window.location.search);
+  const fromParam = INDIA.findAirport(params.get('from'));
+  const toParam = INDIA.findAirport(params.get('to'));
+  originSelect.value = fromParam ? fromParam.city : 'Bengaluru';
+  destinationSelect.value = toParam ? toParam.city : 'Goa';
+}
+
+$('#open-dash-add-flight').addEventListener('click', () => {
+  const trip = tripContext();
+  const orig = INDIA.findAirport(trip.origin);
+  const dest = INDIA.findAirport(trip.destination);
+  if (orig) $('#da-origin').value = orig.code;
+  if (dest) $('#da-destination').value = dest.code;
+  $('#da-number').value = '';
+  $('#da-fare').value = '';
+  $('#dash-add-dialog').showModal();
+});
+
+$('#dash-add-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  try {
+    const saved = INDIA.addFlight({
+      originCode: $('#da-origin').value,
+      destinationCode: $('#da-destination').value,
+      airline: $('#da-airline').value,
+      flightNumber: $('#da-number').value,
+      departTime: $('#da-depart').value,
+      arriveTime: $('#da-arrive').value,
+      stops: $('#da-stops').value,
+      farePerPerson: $('#da-fare').value,
+      bag: $('#da-bag').checked,
+      sourceType: 'custom',
+    });
+    originSelect.value = saved.originCity;
+    destinationSelect.value = saved.destinationCity;
+    $('#dash-add-dialog').close();
+    render();
+    showToast(`Added ${saved.flightNumber} (${saved.originCode} → ${saved.destinationCode}) to your shortlist.`);
+  } catch (err) {
+    showToast(err.message || 'Check flight details.');
+  }
+});
+
+populateIndianAirports();
+render(); });
 $('#reset-filters').addEventListener('click', () => {
-  budgetInput.value = '18000'; $('#direct-only').checked = false; $('#baggage-only').checked = false; render();
+  budgetInput.value = '18000'; $('#direct-only').checked = false; $('#baggage-only').checked = false; function populateIndianAirports() {
+  const optionsMarkup = INDIA.INDIA_AIRPORTS.map((a) => (
+    `<option value="${escapeHTML(a.city)}">${escapeHTML(a.city)} (${escapeHTML(a.code)})</option>`
+  )).join('');
+  originSelect.innerHTML = optionsMarkup;
+  destinationSelect.innerHTML = optionsMarkup;
+
+  const modalAirportMarkup = INDIA.INDIA_AIRPORTS.map((a) => (
+    `<option value="${escapeHTML(a.code)}">${escapeHTML(a.city)} (${escapeHTML(a.code)})</option>`
+  )).join('');
+  $('#da-origin').innerHTML = modalAirportMarkup;
+  $('#da-destination').innerHTML = modalAirportMarkup;
+  $('#da-airline').innerHTML = INDIA.INDIA_AIRLINES.map((a) => (
+    `<option value="${escapeHTML(a.name)}">${escapeHTML(a.name)} (${escapeHTML(a.iata)})</option>`
+  )).join('') + '<option value="Other Indian Carrier">Other / Charter</option>';
+
+  const params = new URLSearchParams(window.location.search);
+  const fromParam = INDIA.findAirport(params.get('from'));
+  const toParam = INDIA.findAirport(params.get('to'));
+  originSelect.value = fromParam ? fromParam.city : 'Bengaluru';
+  destinationSelect.value = toParam ? toParam.city : 'Goa';
+}
+
+$('#open-dash-add-flight').addEventListener('click', () => {
+  const trip = tripContext();
+  const orig = INDIA.findAirport(trip.origin);
+  const dest = INDIA.findAirport(trip.destination);
+  if (orig) $('#da-origin').value = orig.code;
+  if (dest) $('#da-destination').value = dest.code;
+  $('#da-number').value = '';
+  $('#da-fare').value = '';
+  $('#dash-add-dialog').showModal();
+});
+
+$('#dash-add-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  try {
+    const saved = INDIA.addFlight({
+      originCode: $('#da-origin').value,
+      destinationCode: $('#da-destination').value,
+      airline: $('#da-airline').value,
+      flightNumber: $('#da-number').value,
+      departTime: $('#da-depart').value,
+      arriveTime: $('#da-arrive').value,
+      stops: $('#da-stops').value,
+      farePerPerson: $('#da-fare').value,
+      bag: $('#da-bag').checked,
+      sourceType: 'custom',
+    });
+    originSelect.value = saved.originCity;
+    destinationSelect.value = saved.destinationCity;
+    $('#dash-add-dialog').close();
+    render();
+    showToast(`Added ${saved.flightNumber} (${saved.originCode} → ${saved.destinationCode}) to your shortlist.`);
+  } catch (err) {
+    showToast(err.message || 'Check flight details.');
+  }
+});
+
+populateIndianAirports();
+render();
 });
 $('#share-button').addEventListener('click', async () => {
   const trip = tripContext();
@@ -323,4 +647,64 @@ for (const dialog of document.querySelectorAll('dialog')) {
     if (event.target === dialog) dialog.close();
   });
 }
+function populateIndianAirports() {
+  const optionsMarkup = INDIA.INDIA_AIRPORTS.map((a) => (
+    `<option value="${escapeHTML(a.city)}">${escapeHTML(a.city)} (${escapeHTML(a.code)})</option>`
+  )).join('');
+  originSelect.innerHTML = optionsMarkup;
+  destinationSelect.innerHTML = optionsMarkup;
+
+  const modalAirportMarkup = INDIA.INDIA_AIRPORTS.map((a) => (
+    `<option value="${escapeHTML(a.code)}">${escapeHTML(a.city)} (${escapeHTML(a.code)})</option>`
+  )).join('');
+  $('#da-origin').innerHTML = modalAirportMarkup;
+  $('#da-destination').innerHTML = modalAirportMarkup;
+  $('#da-airline').innerHTML = INDIA.INDIA_AIRLINES.map((a) => (
+    `<option value="${escapeHTML(a.name)}">${escapeHTML(a.name)} (${escapeHTML(a.iata)})</option>`
+  )).join('') + '<option value="Other Indian Carrier">Other / Charter</option>';
+
+  const params = new URLSearchParams(window.location.search);
+  const fromParam = INDIA.findAirport(params.get('from'));
+  const toParam = INDIA.findAirport(params.get('to'));
+  originSelect.value = fromParam ? fromParam.city : 'Bengaluru';
+  destinationSelect.value = toParam ? toParam.city : 'Goa';
+}
+
+$('#open-dash-add-flight').addEventListener('click', () => {
+  const trip = tripContext();
+  const orig = INDIA.findAirport(trip.origin);
+  const dest = INDIA.findAirport(trip.destination);
+  if (orig) $('#da-origin').value = orig.code;
+  if (dest) $('#da-destination').value = dest.code;
+  $('#da-number').value = '';
+  $('#da-fare').value = '';
+  $('#dash-add-dialog').showModal();
+});
+
+$('#dash-add-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  try {
+    const saved = INDIA.addFlight({
+      originCode: $('#da-origin').value,
+      destinationCode: $('#da-destination').value,
+      airline: $('#da-airline').value,
+      flightNumber: $('#da-number').value,
+      departTime: $('#da-depart').value,
+      arriveTime: $('#da-arrive').value,
+      stops: $('#da-stops').value,
+      farePerPerson: $('#da-fare').value,
+      bag: $('#da-bag').checked,
+      sourceType: 'custom',
+    });
+    originSelect.value = saved.originCity;
+    destinationSelect.value = saved.destinationCity;
+    $('#dash-add-dialog').close();
+    render();
+    showToast(`Added ${saved.flightNumber} (${saved.originCode} → ${saved.destinationCode}) to your shortlist.`);
+  } catch (err) {
+    showToast(err.message || 'Check flight details.');
+  }
+});
+
+populateIndianAirports();
 render();

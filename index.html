@@ -10,6 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="styles.css" />
+    <script src="india-flights-data.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -19,6 +20,7 @@
         <span>trip<span class="brand-accent">split</span></span>
       </a>
       <nav class="top-links" aria-label="Main navigation">
+        <a href="live.html">Live India flights</a>
         <a href="agent.html">AI trip agent</a>
         <a href="#how-it-works">How it works</a>
         <a href="#results">Explore options</a>
@@ -74,6 +76,18 @@
           <p class="route-source">Source: India Airports, Airlines &amp; Tier 1/2/3 Year-Round Flights workbook (v2), supplied for this project (Airports_Master and Year_Round_Flight_Routes sheets). Schedules and operators are reference data; verify current service with airlines.</p>
         </section>
 
+        <section class="live-flights-bridge" aria-labelledby="live-bridge-title">
+          <div class="live-bridge-copy">
+            <p class="eyebrow">INDIA LIVE RADAR &amp; CUSTOM FLIGHTS</p>
+            <h3 id="live-bridge-title">Track live Indian flights or add any flight to this route</h3>
+            <p id="added-route-summary">View real-time ADS-B aircraft across India or add any Indian flight number to compare alongside your trip estimate.</p>
+          </div>
+          <div class="live-bridge-actions">
+            <button type="button" class="outline-button" id="open-dash-add-flight">+ Add Indian flight</button>
+            <a class="primary-button bridge-link-btn" href="live.html">Open Live India Map →</a>
+          </div>
+        </section>
+
         <div class="list-caption"><span><strong id="option-count">3 options</strong> · Flight + stay bundles</span><span>Estimated totals for the full party</span></div>
         <div class="bundle-list" id="bundle-list" aria-live="polite"></div>
         <div class="empty-state hidden" id="empty-state"><div class="empty-icon">⌕</div><h3>No bundles fit those filters</h3><p>Try raising your budget or removing a filter to see more options.</p><button id="reset-filters" class="outline-button">Reset filters</button></div>
@@ -93,6 +107,35 @@
 
     <dialog id="detail-dialog" class="modal"><button class="modal-close" data-close aria-label="Close">×</button><div id="dialog-content"></div></dialog>
     <dialog id="compare-dialog" class="modal compare-modal"><button class="modal-close" data-close aria-label="Close">×</button><div id="compare-content"></div></dialog>
+    <dialog id="dash-add-dialog" class="modal">
+      <button class="modal-close" data-close aria-label="Close">×</button>
+      <p class="eyebrow">ADD INDIAN FLIGHT</p>
+      <h3>Add a flight to this shortlist</h3>
+      <p class="modal-lede">Add any Indian flight (or import one from the Live India Map) to compare it directly inside your trip bundles.</p>
+      <form id="dash-add-form" class="dash-add-form">
+        <div class="dash-form-two">
+          <label class="dash-field"><span>ORIGIN</span><select id="da-origin" required></select></label>
+          <label class="dash-field"><span>DESTINATION</span><select id="da-destination" required></select></label>
+        </div>
+        <div class="dash-form-two">
+          <label class="dash-field"><span>AIRLINE</span><select id="da-airline" required></select></label>
+          <label class="dash-field"><span>FLIGHT NUMBER</span><input id="da-number" type="text" placeholder="e.g. 6E 2145" required /></label>
+        </div>
+        <div class="dash-form-three">
+          <label class="dash-field"><span>DEPART</span><input id="da-depart" type="time" value="09:15" required /></label>
+          <label class="dash-field"><span>ARRIVE</span><input id="da-arrive" type="time" value="11:30" required /></label>
+          <label class="dash-field"><span>STOPS</span><select id="da-stops"><option value="Non-stop">Non-stop</option><option value="1 stop">1 stop</option></select></label>
+        </div>
+        <div class="dash-form-two">
+          <label class="dash-field"><span>FARE / TRAVELER (₹, optional)</span><input id="da-fare" type="number" min="0" step="100" placeholder="Auto-estimate" /></label>
+          <label class="dash-field"><span>BAGGAGE</span><span class="dash-check"><input id="da-bag" type="checkbox" checked /> 15 kg check-in included</span></label>
+        </div>
+        <div class="dash-dialog-actions">
+          <button type="button" class="outline-button" data-close>Cancel</button>
+          <button type="submit" class="primary-button">Add flight →</button>
+        </div>
+      </form>
+    </dialog>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </body>
 </html>
